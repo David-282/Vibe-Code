@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clipboard Manager</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0d;
+      color: #e2e8f0;
+      font-family: 'JetBrains Mono', 'Courier New', monospace;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid #1e1e1e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 10px #22c55e;
+      animation: pulse 2s infinite;
+    }
+
+    .title { font-size: 15px; font-weight: 800; color: #f8fafc; letter-spacing: -0.5px; }
+    .count { font-size: 11px; color: #475569; }
+
+    .controls {
+      padding: 12px 20px;
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid #1e1e1e;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    input {
+      flex: 1;
+      background: #161616;
+      border: 1px solid #2a2a2a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      min-width: 140px;
+    }
+
+    input:focus { border-color: #4ade80; }
+
+    .filters {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn {
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-family: inherit;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      text-transform: uppercase;
+      border: 1px solid #2a2a2a;
+      background: #161616;
+      color: #475569;
+      transition: all 0.15s;
+    }
+
+    .filter-btn.active {
+      border-color: #4ade80;
+      background: rgba(74,222,128,0.1);
+      color: #4ade80;
+    }
+
+    .clear-btn {
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid #3f1515;
+      background: #1a0a0a;
+      color: #ef4444;
+    }
+
+    .list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 60px 20px;
+      color: #2a2a2a;
+      font-size: 13px;
+    }
+
+    .empty .icon { font-size: 36px; margin-bottom: 10px; }
+
+    .item {
+      background: #0f0f0f;
+      border: 1px solid #1e1e1e;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      transition: border 0.2s;
+    }
+
+    .item.pinned { background: #111; }
+
+    .item-body { flex: 1; overflow: hidden; }
+
+    .item-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .tag {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+
+    .time { font-size: 10px; color: #374151; }
+
+    .pin-icon { font-size: 10px; color: #94a3b8; margin-left: auto; }
+
+    pre {
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 80px;
+      overflow: hidden;
+      font-family: inherit;
+      line-height: 1.6;
+    }
+
+    .item-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid #2a2a2a;
+      background: #1a1a1a;
+      color: #64748b;
+      transition: all 0.15s;
+      min-width: 58px;
+      text-align: center;
+    }
+
+    .action-btn.copy-success {
+      border-color: #4ade80;
+      background: rgba(74,222,128,0.15);
+      color: #4ade80;
+    }
+
+    .toast {
+      position: fixed;
+      top: 16px; right: 16px;
+      background: #22c55e;
+      color: #000;
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 12px;
+      box-shadow: 0 0 20px rgba(34,197,94,0.4);
+      display: none;
+      z-index: 999;
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #0d0d0d; }
+    ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 2px; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="dot"></div>
+    <span class="title">Clipboard Manager</span>
+  </div>
+  <span class="count" id="count">0 items</span>
+</header>
+
+<div class="controls">
+  <input id="search" placeholder="Search..." oninput="renderList()" />
+  <div class="filters" id="filters"></div>
+  <button class="clear-btn" onclick="clearAll()">CLEAR ALL</button>
+</div>
+
+<div class="list" id="list"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const { ipcRenderer, clipboard } = require('electron');
+
+  const CATEGORIES = ['all','code','url','token','sql','text'];
+  const CAT_COLORS = {
+    code:  { accent: '#4ade80', label: 'CODE' },
+    url:   { accent: '#60a5fa', label: 'URL' },
+    token: { accent: '#c084fc', label: 'TOKEN' },
+    sql:   { accent: '#fb923c', label: 'SQL' },
+    text:  { accent: '#94a3b8', label: 'TEXT' },
+  };
+
+  let items = [];
+  let pinned = [];
+  let activeFilter = 'all';
+
+  function detectCategory(text) {
+    if (/^(https?|ftp):\/\//i.test(text)) return 'url';
+    if (/^(Bearer\s|eyJ)/i.test(text) || /^[A-Za-z0-9+/=]{40,}$/.test(text.trim())) return 'token';
+    if (/\b(SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|CREATE|DROP|ALTER)\b/i.test(text)) return 'sql';
+    if (/[{}();=><]/.test(text) || /^\s*(public|private|class|import|return|const|let|var|function)/.test(text)) return 'code';
+    return 'text';
+  }
+
+  function timeAgo(ts) {
+    const diff = Date.now() - ts;
+    const mins = Math.floor(diff / 60000);
+    const hrs = Math.floor(diff / 3600000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    if (hrs < 24) return `${hrs}h ago`;
+    return new Date(ts).toLocaleDateString();
+  }
+function toggleExpand(id) {
+    const pre = document.getElementById('text-' + id);
+    const btn = document.getElementById('expand-' + id);
+    if (pre.style.maxHeight === '80px') {
+      pre.style.maxHeight = 'none';
+      btn.textContent = 'COLLAPSE';
+    } else {
+      pre.style.maxHeight = '80px';
+      btn.textContent = 'EXPAND';
+    }
+  }
+
+
+function save() {
+    ipcRenderer.send('save-data', { items, pinned });
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 2000);
+  }
+
+  function addItem(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    items = items.filter(i => i.text !== trimmed);
+    items.unshift({ id: Date.now(), text: trimmed, category: detectCategory(trimmed), timestamp: Date.now() });
+    if (items.length > 200) items = items.slice(0, 200);
+    save();
+    renderList();
+  }
+
+  function copyItem(id) {
+    const item = items.find(i => i.id === id);
+    if (!item) return;
+    clipboard.writeText(item.text);
+    showToast('Copied!');
+    const btn = document.getElementById('copy-' + id);
+    if (btn) {
+      btn.textContent = '✓ COPIED';
+      btn.classList.add('copy-success');
+      setTimeout(() => { btn.textContent = 'COPY'; btn.classList.remove('copy-success'); }, 1500);
+    }
+  }
+
+  function deleteItem(id) {
+    items = items.filter(i => i.id !== id);
+    pinned = pinned.filter(i => i !== id);
+    save();
+    renderList();
+  }
+
+  function togglePin(id) {
+    pinned = pinned.includes(id) ? pinned.filter(i => i !== id) : [...pinned, id];
+    save();
+    renderList();
+  }
+
+  function clearAll() {
+    items = []; pinned = [];
+    save(); renderList();
+    showToast('Cleared!');
+  }
+
+  function renderList() {
+    const search = document.getElementById('search').value.toLowerCase();
+    let filtered = items.filter(i => {
+      const matchCat = activeFilter === 'all' || i.category === activeFilter;
+      const matchSearch = !search || i.text.toLowerCase().includes(search);
+      return matchCat && matchSearch;
+    });
+
+    filtered.sort((a, b) => {
+      const ap = pinned.includes(a.id), bp = pinned.includes(b.id);
+      if (ap && !bp) return -1;
+      if (!ap && bp) return 1;
+      return b.timestamp - a.timestamp;
+    });
+
+    document.getElementById('count').textContent = `${items.length} items`;
+    const list = document.getElementById('list');
+
+    if (filtered.length === 0) {
+      list.innerHTML = `<div class="empty"><div class="icon">📋</div><div>Nothing here yet.</div><div style="margin-top:6px;font-size:11px;color:#374151">Copy anything — it'll appear here automatically</div></div>`;
+      return;
+    }
+
+    list.innerHTML = filtered.map(item => {
+      const cat = CAT_COLORS[item.category];
+      const isPinned = pinned.includes(item.id);
+      return `
+        <div class="item ${isPinned ? 'pinned' : ''}" style="border-left: 3px solid ${cat.accent}">
+          <div class="item-body">
+            <div class="item-meta">
+              <span class="tag" style="color:${cat.accent};background:${cat.accent}18">${cat.label}</span>
+              <span class="time">${timeAgo(item.timestamp)}</span>              ${isPinned ? '<span class="pin-icon">📌</span>' : ''}
+            </div>
+            <pre id="text-${item.id}" style="max-height:80px;overflow:hidden">${item.text}</pre>
+${item.text.length > 300 ? `<button class="action-btn" id="expand-${item.id}" onclick="toggleExpand(${item.id})" style="margin-top:6px;color:#4ade80;border-color:#4ade8044">EXPAND</button>` : ''}
+          </div>
+          <div class="item-actions">
+            <button class="action-btn" id="copy-${item.id}" onclick="copyItem(${item.id})">COPY</button>
+            <button class="action-btn" onclick="togglePin(${item.id})">${isPinned ? 'UNPIN' : 'PIN'}</button>
+            <button class="action-btn" onclick="deleteItem(${item.id})">DEL</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // Build filter buttons
+  const filtersEl = document.getElementById('filters');
+  CATEGORIES.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn' + (cat === 'all' ? ' active' : '');
+    btn.textContent = cat;
+    btn.onclick = () => {
+      activeFilter = cat;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderList();
+    };
+    filtersEl.appendChild(btn);
+  });
+
+// Load saved data on startup
+  ipcRenderer.on('load-data', (event, data) => {
+    items = data.items || [];
+    pinned = data.pinned || [];
+    renderList();
+  });
+
+  // Listen for new clipboard items from main process
+  ipcRenderer.on('new-clipboard-item', (event, text) => {
+    addItem(text);
+    showToast('Captured!');
+  });
+
+  renderList();
+</script>
+</body>
+</html>
